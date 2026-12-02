@@ -1084,3 +1084,85 @@ surj-finite-dec-eq-to-finite {A = A} {B = B} {f = f} Afin fsurj Bdeceq = rec-pro
 
         K : (b : B) → f (s b) ≡ b
         K b = proj₂ (sec-s b)
+
+-- 16.5
+-- (a)
+finite-fam-to-Π-finite : {A : Set ℓ} {B : A → Set ℓ₁} → is-finite A → ((x : A) → is-finite (B x)) → is-finite ((x : A) → B x)
+finite-fam-to-Π-finite {A = A} {B = B} Afin Bfin = rec-prop-trunc (is-finite ((x : A) → B x)) (prop-trunc-is-prop _) from-counting Afin
+  where
+    -- the case A = Fin n, by induction on n
+    Fin-case : (n : ℕ) → (C : Fin n → Set ℓ₁) → ((i : Fin n) → is-finite (C i)) → is-finite ((i : Fin n) → C i)
+    Fin-case 0ℕ C Cfin = η (is-contr-to-count ((λ ()) , λ f → eq-htpy _ _ λ ()))
+    Fin-case (succℕ n) C Cfin = equiv-finite-to-finite ((dep-ev-⊎ C) , (⊎-dep-up C)) (finite-to-×-finite (Fin-case n (λ x → C (inl x)) (λ i → Cfin (inl i))) (equiv-finite-to-finite (Π-𝟙 (λ z → C (inr z))) (Cfin (inr *))))
+
+    -- transfer along e : Fin n ≃ A
+    from-counting : count A → is-finite ((x : A) → B x)
+    from-counting (n , (e , e-equiv)) = equiv-finite-to-finite (precomp-Π e B , is-equiv-to-precomp-Π-is-equiv e e-equiv B) (Fin-case n (λ i → B (e i)) (λ i → Bfin (e i)))
+
+-- (b)
+Π-finite-to-finite-fam : {A : Set ℓ} {B : A → Set ℓ₁} → is-finite A → is-finite ((x : A) → B x) → ((x : A) → ∥ B x ∥) → (x : A) → is-finite (B x)
+Π-finite-to-finite-fam {A = A} {B = B} Afin Πfin tB a = rec-prop-trunc (is-finite (B a)) (prop-trunc-is-prop _) from-section (finite-choice Afin tB)
+  where
+    dec-eq : has-decidable-eq A
+    dec-eq = finite-to-dec-eq Afin
+
+    from-section : ((y : A) → B y) → is-finite (B a)
+    from-section s = finite-to-retr-finite (i , (r , r-i)) Πfin
+      where
+        -- overwrite s at a, by cases on whether a ≡ y
+        upd : B a → (y : A) → is-decidable (a ≡ y) → B y
+        upd b y (inl p) = tr B p b
+        upd b y (inr np) = s y
+
+        i : B a → (y : A) → B y
+        i b y = upd b y (dec-eq a y)
+
+        r : ((y : A) → B y) → B a
+        r f = f a
+
+        -- the decision at (a, a) must be inl refl
+        upd-a : (b : B a) (d : is-decidable (a ≡ a)) → upd b a d ≡ b
+        upd-a b (inl p) = ap (λ p → upd b a (inl p)) prefl
+          where
+            prefl : p ≡ refl
+            prefl = proj₁ (finite-to-set Afin a a p refl)
+        upd-a b (inr np) = ex-falso (np refl)
+
+        r-i : (b : B a) → r (i b) ≡ b
+        r-i b = upd-a b (dec-eq a a)
+
+-- (c)
+≤-finiteℕ : (m n : ℕ) → is-finite (m ≤ℕ n)
+≤-finiteℕ m n = count-to-finite (m ≤ℕ n) (prop-dec-to-count (m ≤ℕ n) (≤-propℕ m n) (≤ℕ-is-decidable m n))
+
+-- (ii)
+finite-to-Σ≤1-finite : {A : Set ℓ} {B : A → Set ℓ₁} → is-finite A → (Bfin : (a : A) → is-finite (B a))
+  → is-finite (Σ A (λ a → card (B a) (is-finite-to-is-finite' (B a) (Bfin a)) ≤ℕ 1ℕ))
+finite-to-Σ≤1-finite {A = A} {B = B} Afin Bfin = finite-fam-to-Σ-finite (λ a → c a ≤ℕ 1ℕ) Afin (λ a → ≤-finiteℕ (c a) 1ℕ)
+  where
+    c : A → ℕ
+    c a = card (B a) (is-finite-to-is-finite' (B a) (Bfin a))
+
+-- (iii)
+finite-to-Π≥2-finite : {A : Set ℓ} {B : A → Set ℓ₁} → is-finite A → (Bfin : (a : A) → is-finite (B a))
+  → is-finite ((x : A) → (2ℕ ≤ℕ card (B x) (is-finite-to-is-finite' (B x) (Bfin x)) → B x))
+finite-to-Π≥2-finite {A = A} {B = B} Afin Bfin = finite-fam-to-Π-finite Afin (λ a → finite-to-→-finite (≤-finiteℕ 2ℕ (c a)) (Bfin a))
+  where
+    c : A → ℕ
+    c a = card (B a) (is-finite-to-is-finite' (B a) (Bfin a))
+
+finite-to-dec-eq-Σ≤1-Π≥2-finite : {A : Set ℓ} {B : A → Set ℓ₁} → is-finite ((a : A) → B a) → (Bfin : (a : A) → is-finite (B a)) → is-finite A
+  → (has-decidable-eq A) × is-finite (Σ A (λ a → card (B a) (is-finite-to-is-finite' (B a) (Bfin a)) ≤ℕ 1ℕ)) × is-finite ((x : A) → (2ℕ ≤ℕ card (B x) (is-finite-to-is-finite' (B x) (Bfin x)) → B x))
+finite-to-dec-eq-Σ≤1-Π≥2-finite Πfin Bfin Afin = finite-to-dec-eq Afin , (finite-to-Σ≤1-finite Afin Bfin , finite-to-Π≥2-finite Afin Bfin)
+
+-- The converse (conditions (i)–(iii) imply A finite) cannot be proved.
+--
+-- Counterexample (Russell's socks): take A = ℕ and B n with ∥ Fin 2 ≃ B n ∥ for each n,
+-- such that Π B is empty (type theory cannot prove a section exists).
+--   (i)   ℕ has decidable equality.
+--   (ii)  every B n has 2 elements, so Σ_{n} |B n| ≤ 1 is empty, hence finite.
+--   (iii) Π_{n} (2 ≤ |B n| → B n) is just Π B, which is empty, hence finite.
+-- Π B is also empty, hence finite, and each B n is finite. Yet ℕ is not finite.
+--
+-- In the proof attempt, this is the case where Π B has a count of 0: with no element
+-- of Π B to work from, nothing bounds the size of A.
