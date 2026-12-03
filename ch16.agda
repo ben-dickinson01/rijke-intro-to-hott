@@ -1271,3 +1271,118 @@ pigeonhole-finite (n , u) (m , v) f m<n =
 ℕ-nemb-Fin : (k : ℕ) → ¬ (ℕ ↪ Fin k)
 ℕ-nemb-Fin k (f , femb) = succ-≰-selfℕ k (inj-to-≤-count (count-Fin (succℕ k)) (count-Fin k) (λ x → f (Fin-to-ℕ _ x))
   (λ x y p → Fin-to-ℕ-injective (succℕ k) x y (emb-to-injective f femb _ _ p)))
+
+-- 16.7
+-- (a) an embedding X → X on a counted X is surjective: it cannot miss a point b,
+--     otherwise X ↪ X ∖ {b} and X ∖ {b} ⊎ 𝟙 ↪ X contradict 16.6 (a)
+endo-emb-to-¬¬-surj-count : {X : Set ℓ} → count X → (f : X → X) → is-emb f → ¬ (is-surj f) → Empty
+endo-emb-to-¬¬-surj-count {X = X} cX@(n , eX) f femb nsurj = case-on (count-to-dec miss-count)
+  where
+    dec-eq : has-decidable-eq X
+    dec-eq = count-to-dec-eq cX
+
+    -- as tfib-dec in finite-to-surj-dec
+    fib-dec : (b : X) → is-decidable ∥ fib f b ∥
+    fib-dec b = finite-to-dec-trunc (η (count-to-Σ-count (λ a → f a ≡ b) cX
+      (λ x → prop-dec-to-count (f x ≡ b) (finite-to-set (η cX) (f x) b) (dec-eq (f x) b))))
+
+    Miss : X → Set _
+    Miss b = ¬ ∥ fib f b ∥
+
+    miss-count : count (Σ X Miss)
+    miss-count = count-to-Σ-count Miss cX (λ x → prop-dec-to-count (Miss x) (¬-prop ∥ fib f x ∥) (¬-is-decidable (fib-dec x)))
+
+    -- if b is missed, compare X with X ∖ {b} using 16.6 (a) twice, via g : X → NE b and h : NE b ⊎ 𝟙 → X
+    NE : X → Set _
+    NE b = Σ X (λ x → ¬ (x ≡ b))
+
+    g : (b : X) → Miss b → X → NE b
+    g b nb x = f x , λ fxb → nb (η (x , fxb))
+
+    g-inj : (b : X) → (nb : Miss b) → is-injective (g b nb)
+    g-inj b nb x y p = emb-to-injective f femb x y (proj₁ (pair-eq _ _ p))
+
+    h : (b : X) → NE b ⊎ 𝟙 → X
+    h b (inl x) = proj₁ x
+    h b (inr *) = b
+
+    h-inj : (b : X) → is-injective (h b)
+    h-inj b (inl (x , nx)) (inl (y , ny)) p =
+      ap inl (eq-pair _ _ (p , proj₁ (¬-prop (y ≡ b) (tr (λ x₁ → ¬ (x₁ ≡ b)) p nx) ny)))
+    h-inj b (inl (x , nx)) (inr *) p = ex-falso (nx p)
+    h-inj b (inr *) (inl (y , ny)) p = ex-falso (ny (inv p))
+    h-inj b (inr *) (inr *) p = refl
+
+    -- match the count of NE b as a pair so that the count of NE b ⊎ 𝟙 has cardinality succℕ k
+    finish : (b : X) → Miss b → count (NE b) → Empty
+    finish b nb cNE@(k , eNE) = succ-≰-selfℕ k (≤-transℕ {succℕ k} {n} {k}
+      (inj-to-≤-count (count-to-⊎-count cNE (is-contr-to-count (* , λ {* → refl}))) cX (h b) (h-inj b))
+      (inj-to-≤-count cX cNE (g b nb) (g-inj b nb)))
+
+    case-on : is-decidable (Σ X Miss) → Empty
+    case-on (inl (b , nb)) = finish b nb
+      (subtype-decidable-to-count (λ x → ¬ (x ≡ b)) (λ x → ¬-prop _) cX (λ x → ¬-is-decidable (dec-eq x b)))
+    case-on (inr nS) = nsurj (λ b → surj-at b (fib-dec b))
+      where
+        -- split on the decision for b: either ∥ fib f b ∥ holds, or b is a missed point
+        surj-at : (b : X) → is-decidable ∥ fib f b ∥ → ∥ fib f b ∥
+        surj-at b (inl t) = t
+        surj-at b (inr nt) = ex-falso (nS (b , nt))
+
+-- case on the decision in a helper: a `with` on finite-to-surj-dec directly is very slow to check
+finite-endo-emb-to-equiv-aux : {X : Set ℓ} → is-finite X → (f : X → X) → is-emb f → is-decidable (is-surj f) → is-equiv f
+finite-endo-emb-to-equiv-aux Xfin f femb (inl fsurj) = surj-emb-to-equiv f femb fsurj
+finite-endo-emb-to-equiv-aux Xfin f femb (inr nfsurj) =
+  ex-falso (rec-prop-trunc Empty (λ x ()) (λ cX → endo-emb-to-¬¬-surj-count cX f femb nfsurj) Xfin)
+
+finite-endo-emb-to-equiv : {X : Set ℓ} → is-finite X → (f : X → X) → is-emb f → is-equiv f
+finite-endo-emb-to-equiv Xfin f femb = finite-endo-emb-to-equiv-aux Xfin f femb (finite-to-surj-dec Xfin Xfin f)
+
+is-Dedekind-finite : (X : Set ℓ) → (is-set X) → Set _
+is-Dedekind-finite X _ = (f : X → X) → is-emb f → is-equiv f
+
+-- (b)
+-- the counted case: a section s of f, which is an equivalence by (a), makes f an equivalence by 3-for-2
+finite-endo-surj-count-to-equiv : {X : Set ℓ} → is-finite X → count X → (f : X → X) → is-surj f → is-equiv f
+finite-endo-surj-count-to-equiv {X = X} Xfin cX f fsurj = 3-for-2-f-h-to-g id f s (λ x → inv (K x)) (is-equiv-id _) s-equiv
+  where
+    -- mere inhabitation of a decidable type gives an element (as in surj-finite-dec-eq-to-finite)
+    mere-dec-to-actual : {Y : Set ℓ} → ∥ Y ∥ → is-decidable Y → Y
+    mere-dec-to-actual t (inl x) = x
+    mere-dec-to-actual t (inr nx) = ex-falso (rec-prop-trunc Empty empty-prop (λ y → nx y) t)
+
+    fib-dec : (b : X) → is-decidable (fib f b)
+    fib-dec b = count-to-dec (count-to-Σ-count (λ a → f a ≡ b) cX λ x → prop-dec-to-count (f x ≡ b) (Hedberg (count-to-dec-eq cX) (f x) b) (count-to-dec-eq cX (f x) b))
+
+    -- not called sec, which is already defined in ch09
+    fib-pt : (b : X) → fib f b
+    fib-pt b = fib-pt-helper (fib-dec b)
+      where
+        fib-pt-helper : is-decidable (fib f b) → fib f b
+        fib-pt-helper (inl x) = x
+        fib-pt-helper (inr nx) = ex-falso (rec-prop-trunc Empty empty-prop nx (fsurj b)) 
+
+    s : X → X
+    s b = proj₁ (fib-pt b)
+
+    K : (b : X) → f (s b) ≡ b
+    K b = proj₂ (fib-pt b)
+
+    s-inj : is-injective s
+    s-inj x y p = concat (inv (K x)) (concat (ap f p) (K y))
+
+    s-equiv : is-equiv s
+    s-equiv = finite-endo-emb-to-equiv Xfin s (inj-to-set-is-emb s s-inj (finite-to-set Xfin))
+
+finite-endo-surj-to-equiv : {X : Set ℓ} → is-finite X → (f : X → X) → is-surj f → is-equiv f
+finite-endo-surj-to-equiv Xfin f fsurj = surj-emb-to-equiv f femb fsurj
+  where
+    finj : is-injective f
+    finj x y p = helper (finite-to-dec-eq Xfin x y)
+      where
+        helper : is-decidable (x ≡ y) → x ≡ y
+        helper (inl q) = q 
+        helper (inr nq) = ex-falso (rec-prop-trunc Empty empty-prop (λ cX → nq (is-equiv-to-injective f (finite-endo-surj-count-to-equiv Xfin cX f fsurj) p)) Xfin)
+
+    femb : is-emb f
+    femb = inj-to-set-is-emb f finj (Hedberg (finite-to-dec-eq Xfin))
