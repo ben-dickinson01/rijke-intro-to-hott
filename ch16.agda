@@ -1008,6 +1008,9 @@ finite-fam-to-Π-dec {I = I} {A = A} Ifin Adec = Π-dec dec-trunc-Q
 is-injective : {A : Set ℓ} {B : Set ℓ₁} → (A → B) → Set _
 is-injective {A = A} f = (x y : A) → f x ≡ f y → x ≡ y
 
+emb-to-injective : {A : Set ℓ} {B : Set ℓ₁} → (f : A → B) → is-emb f → is-injective f
+emb-to-injective f femb x y fp = proj₁ (equiv-to-inverse (ap f {x} {y}) (femb x y)) fp
+
 finite-to-emb-dec : {I : Set ℓ} {J : Set ℓ₁} → is-finite I → is-finite J → (f : I → J) → is-decidable (is-emb f)
 finite-to-emb-dec {I = I} {J = J} Ifin Jfin f = proj₂ (iff-to-iff-decidable f-emb-iff-inj) inj-dec
   where
@@ -1015,7 +1018,7 @@ finite-to-emb-dec {I = I} {J = J} Ifin Jfin f = proj₂ (iff-to-iff-decidable f-
     f-emb-iff-inj = fwd , bwd
       where
         fwd : is-emb f → is-injective f
-        fwd femb x y fp = proj₁ (equiv-to-inverse (ap f {x} {y}) (femb x y)) fp
+        fwd = emb-to-injective f
 
         bwd : is-injective f → is-emb f
         bwd finj = inj-to-set-is-emb f finj (finite-to-set Jfin)
@@ -1166,3 +1169,105 @@ finite-to-dec-eq-Σ≤1-Π≥2-finite Πfin Bfin Afin = finite-to-dec-eq Afin , 
 --
 -- In the proof attempt, this is the case where Π B has a count of 0: with no element
 -- of Π B to work from, nothing bounds the size of A.
+
+-- 16.6
+-- (a), first for counts
+inj-to-≤-count : {X : Set ℓ} {Y : Set ℓ₁} → (cX : count X) → (cY : count Y) → (f : X → Y) → is-injective f → proj₁ cX ≤ℕ proj₁ cY
+inj-to-≤-count (n , eX@(eXf , (_ , (rX , RX)))) (m , eY@(eYf , ((sY , SY) , (_ , _)))) f finj = Fin-inj-to-≤ n m g g-inj
+  where
+    -- f conjugated by the counts
+    g : Fin n → Fin m
+    g = (proj₁ (inv-≃ eY) ∘ f) ∘ proj₁ eX
+
+    g-inj : is-injective g
+    -- x ≡ rX (eXf x) ≡ rX (eXf y) ≡ y, where eXf x ≡ eXf y comes from cancelling eY⁻¹ ≡ sY, then finj
+    g-inj x y gp = concat (inv (RX x)) (concat (ap rX q) (RX y))
+      where
+        q : eXf x ≡ eXf y
+        q = finj _ _ (concat (inv (SY _)) (concat (ap eYf gp) (SY _)))
+
+    -- star-value / map-⊎-𝟙-aux / map-⊎-𝟙 (Prop 16.2.1) with is-equiv weakened to is-injective
+    star-value-inj : {k l : ℕ} → (e : Fin k ⊎ 𝟙 → Fin l ⊎ 𝟙) → is-injective e
+      → (x : Fin k) → e (inl x) ≡ inr * → Σ (Fin l) (λ y → inl y ≡ e (inr *))
+    star-value-inj {l = l} e einj x ex* = star-cases (e (inr *)) refl
+      where
+        -- q remembers which case e (inr *) is in (the "inspect" idiom)
+        star-cases : (z : Fin l ⊎ 𝟙) → e (inr *) ≡ z → Σ (Fin l) (λ y → inl y ≡ e (inr *))
+        star-cases (inl y) q = y , inv q
+        star-cases (inr *) q = ex-falso (inl-ne-inr x * (einj (inl x) (inr *) (concat ex* (inv q))))
+
+    restrict-aux : {k l : ℕ} → (e : Fin k ⊎ 𝟙 → Fin l ⊎ 𝟙) → is-injective e
+      → (x : Fin k) → (u : Fin l ⊎ 𝟙) → e (inl x) ≡ u → Fin l
+    restrict-aux e einj x (inl u) exu = u
+    restrict-aux e einj x (inr *) ex* = proj₁ (star-value-inj e einj x ex*)
+
+    restrict : {k l : ℕ} → (e : Fin k ⊎ 𝟙 → Fin l ⊎ 𝟙) → is-injective e → Fin k → Fin l
+    restrict e einj x = restrict-aux e einj x (e (inl x)) refl
+
+    -- stated for general u, u' so that you can pattern match on them
+    restrict-aux-inj : {k l : ℕ} → (e : Fin k ⊎ 𝟙 → Fin l ⊎ 𝟙) → (ei : is-injective e)
+      → (x x' : Fin k) → (u u' : Fin l ⊎ 𝟙) → (p : e (inl x) ≡ u) → (p' : e (inl x') ≡ u')
+      → restrict-aux e ei x u p ≡ restrict-aux e ei x' u' p' → x ≡ x'
+    restrict-aux-inj e einj x x' (inl u) (inl u') exu ex'u' resp = inl-inj (einj (inl x) (inl x') (concat exu (concat (ap inl resp) (inv ex'u'))))
+    restrict-aux-inj e einj x x' (inl u) (inr *) exu ex'u' resp = ex-falso (inl-ne-inr x * (einj (inl x) (inr *) (concat exu (concat (ap inl resp) (proj₂ (star-value-inj e einj x' ex'u'))))))
+    restrict-aux-inj e einj x x' (inr *) (inl u') exu ex'u' resp = ex-falso (inl-ne-inr x' * (einj (inl x') (inr *) (concat ex'u' (concat (ap inl (inv resp)) (proj₂ (star-value-inj e einj x exu))))))
+    restrict-aux-inj e einj x x' (inr *) (inr *) exu ex'u' resp = inl-inj (einj (inl x) (inl x') (concat exu (inv ex'u')))
+
+    restrict-inj : {k l : ℕ} → (e : Fin k ⊎ 𝟙 → Fin l ⊎ 𝟙) → (ei : is-injective e)
+      → is-injective (restrict e ei)
+    restrict-inj e einj x x' resp = restrict-aux-inj e einj x x' (e (inl x)) (e (inl x')) refl refl resp
+
+    -- the case of standard finite types, by induction on k then cases on l
+    Fin-inj-to-≤ : (k l : ℕ) → (h : Fin k → Fin l) → is-injective h → k ≤ℕ l
+    Fin-inj-to-≤ 0ℕ l h hinj = 0ℕ-leℕ l
+    Fin-inj-to-≤ (succℕ k) 0ℕ h hinj = ex-falso (h (inr *))
+    Fin-inj-to-≤ (succℕ k) (succℕ l) h hinj = Fin-inj-to-≤ k l (restrict h hinj) (restrict-inj h hinj)
+
+-- (a), as stated in the book: X, Y finite with cardinalities proj₁ Xfin, proj₁ Yfin
+inj-to-≤-finite : {X : Set ℓ} {Y : Set ℓ₁} → (Xfin : is-finite' X) → (Yfin : is-finite' Y) → (f : X → Y) → is-injective f → proj₁ Xfin ≤ℕ proj₁ Yfin
+inj-to-≤-finite (n , u) (m , v) f finj =
+  rec-prop-trunc (n ≤ℕ m) (≤-propℕ n m)
+    (λ eX → rec-prop-trunc (n ≤ℕ m) (≤-propℕ n m) (λ eY → inj-to-≤-count (n , eX) (m , eY) f finj) v) u
+
+-- (b) Pigeonhole principle, first for counts
+pigeonhole-count : {X : Set ℓ} {Y : Set ℓ₁} → (cX : count X) → (cY : count Y) → (f : X → Y) → (proj₁ cY <ℕ proj₁ cX) → ∥ Σ X (λ x → Σ X (λ x' → ¬ (x ≡ x') × (f x ≡ f x'))) ∥
+pigeonhole-count {X = X} {Y = Y} cX@(n , eX) cY@(m , eY) f m<n = main collision-dec
+  where
+    -- the type of collisions
+    Collision : Set _
+    Collision = Σ X (λ x → Σ X (λ x' → ¬ (x ≡ x') × (f x ≡ f x')))
+
+    -- the two factors of the fibre, each a decidable proposition, hence counted
+    ne-count : (x x' : X) → count (¬ (x ≡ x'))
+    ne-count x x' = prop-dec-to-count (¬ (x ≡ x')) (¬-prop (x ≡ x')) (¬-is-decidable (count-to-dec-eq (n , eX) x x'))
+
+    fib-eq-count : (x x' : X) → count (f x ≡ f x')
+    fib-eq-count x x' = prop-dec-to-count (f x ≡ f x') (finite-to-set (η (m , eY)) (f x) (f x')) (count-to-dec-eq (m , eY) (f x) (f x'))
+
+    collision-count : count Collision
+    collision-count = count-to-Σ-count (λ x → Σ X (λ x' → ¬ (x ≡ x') × f x ≡ f x')) (n , eX) λ x → count-to-Σ-count (λ x' → ¬ (x ≡ x') × f x ≡ f x') (n , eX) λ x' → count-to-×-count (ne-count x x') (fib-eq-count x x')
+
+    collision-dec : is-decidable Collision
+    collision-dec = count-to-dec collision-count
+
+    -- no collision means f is injective
+    no-collision-to-inj : ¬ Collision → is-injective f
+    no-collision-to-inj nc x x' p with count-to-dec-eq cX x x'
+    ... | inl q = q
+    ... | inr nq = ex-falso (nc (x , (x' , (nq , p))))
+
+    -- the main proof: case on collision-dec, using inj-to-≤-count and <-to-≱ in the inr case
+    main : is-decidable Collision → ∥ Collision ∥
+    main (inl c) = η c
+    main (inr nc) = ex-falso (<-to-≱ m n m<n (inj-to-≤-count cX cY f (no-collision-to-inj nc)))
+
+-- (b), as stated in the book
+pigeonhole-finite : {X : Set ℓ} {Y : Set ℓ₁} → (Xfin : is-finite' X) → (Yfin : is-finite' Y) → (f : X → Y) → (proj₁ Yfin <ℕ proj₁ Xfin) → ∥ Σ X (λ x → Σ X (λ x' → ¬ (x ≡ x') × (f x ≡ f x'))) ∥
+pigeonhole-finite (n , u) (m , v) f m<n =
+  rec-prop-trunc _ (prop-trunc-is-prop _)
+    (λ eX → rec-prop-trunc _ (prop-trunc-is-prop _) (λ eY → pigeonhole-count (n , eX) (m , eY) f m<n) v) u
+
+-- (c) an embedding ℕ ↪ Fin k would restrict to an injection Fin (succℕ k) → Fin k
+ℕ-nemb-Fin : (k : ℕ) → ¬ (ℕ ↪ Fin k)
+ℕ-nemb-Fin k (f , femb) = succ-≰-selfℕ k (inj-to-≤-count (count-Fin (succℕ k)) (count-Fin k) (λ x → f (Fin-to-ℕ _ x))
+  (λ x y p → Fin-to-ℕ-injective (succℕ k) x y (emb-to-injective f femb _ _ p)))
