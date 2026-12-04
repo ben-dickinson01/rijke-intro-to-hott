@@ -1343,8 +1343,8 @@ is-Dedekind-finite X _ = (f : X → X) → is-emb f → is-equiv f
 
 -- (b)
 -- the counted case: a section s of f, which is an equivalence by (a), makes f an equivalence by 3-for-2
-finite-endo-surj-count-to-equiv : {X : Set ℓ} → is-finite X → count X → (f : X → X) → is-surj f → is-equiv f
-finite-endo-surj-count-to-equiv {X = X} Xfin cX f fsurj = 3-for-2-f-h-to-g id f s (λ x → inv (K x)) (is-equiv-id _) s-equiv
+finite-endo-surj-to-equiv-count : {X : Set ℓ} → is-finite X → count X → (f : X → X) → is-surj f → is-equiv f
+finite-endo-surj-to-equiv-count {X = X} Xfin cX f fsurj = 3-for-2-f-h-to-g id f s (λ x → inv (K x)) (is-equiv-id _) s-equiv
   where
     -- mere inhabitation of a decidable type gives an element (as in surj-finite-dec-eq-to-finite)
     mere-dec-to-actual : {Y : Set ℓ} → ∥ Y ∥ → is-decidable Y → Y
@@ -1382,7 +1382,80 @@ finite-endo-surj-to-equiv Xfin f fsurj = surj-emb-to-equiv f femb fsurj
       where
         helper : is-decidable (x ≡ y) → x ≡ y
         helper (inl q) = q 
-        helper (inr nq) = ex-falso (rec-prop-trunc Empty empty-prop (λ cX → nq (is-equiv-to-injective f (finite-endo-surj-count-to-equiv Xfin cX f fsurj) p)) Xfin)
+        helper (inr nq) = ex-falso (rec-prop-trunc Empty empty-prop (λ cX → nq (is-equiv-to-injective f (finite-endo-surj-to-equiv-count Xfin cX f fsurj) p)) Xfin)
 
     femb : is-emb f
     femb = inj-to-set-is-emb f finj (Hedberg (finite-to-dec-eq Xfin))
+
+-- 16.8
+-- precomposition with an equivalence is an equivalence of function types
+precomp-equiv : {A : Set ℓ} {B : Set ℓ₁} → A ≃ B → (C : Set ℓ₂) → (B → C) ≃ (A → C)
+precomp-equiv e C = precomp (proj₁ e) C , precomp-equiv-to-equiv e C
+
+-- the construction for X = 𝟚, where pattern matching on true / false computes
+→-⊎-equiv𝟚 : (A : Set ℓ) → (B : Set ℓ₁) → (𝟚 → A ⊎ B) ≃ ((𝟚 → A) ⊎ ((𝟚 × (A × B)) ⊎ (𝟚 → B)))
+→-⊎-equiv𝟚 A B = fwd , ((bwd , fwd-bwd) , (bwd , bwd-fwd))
+  where
+    -- a function out of 𝟚 from its values at false and true
+    pair2 : {C : Set ℓ₂} → C → C → 𝟚 → C
+    pair2 c d false = c
+    pair2 c d true = d
+
+    -- case on the values at false and true; the middle summand records which point goes to B
+    fwd-aux : A ⊎ B → A ⊎ B → (𝟚 → A) ⊎ ((𝟚 × (A × B)) ⊎ (𝟚 → B))
+    fwd-aux (inl x) (inl x') = inl (pair2 x x')
+    fwd-aux (inl x) (inr y) = inr (inl (true , (x , y)))
+    fwd-aux (inr y) (inl x) = inr (inl (false , (x , y)))
+    fwd-aux (inr y) (inr y') = inr (inr (pair2 y y'))
+
+    fwd : (𝟚 → A ⊎ B) → (𝟚 → A) ⊎ ((𝟚 × (A × B)) ⊎ (𝟚 → B))
+    fwd f = fwd-aux (f false) (f true)
+
+    bwd : (𝟚 → A) ⊎ ((𝟚 × (A × B)) ⊎ (𝟚 → B)) → 𝟚 → A ⊎ B
+    bwd (inl g) x = inl (g x)
+    bwd (inr (inl (true , (a , b)))) true = inr b
+    bwd (inr (inl (false , (a , b)))) true = inl a
+    bwd (inr (inl (true , (a , b)))) false = inl a
+    bwd (inr (inl (false , (a , b)))) false = inr b
+    bwd (inr (inr g)) x = inr (g x)
+
+    pair2-eta : {C : Set ℓ₂} → (g : 𝟚 → C) → pair2 (g false) (g true) ≡ g
+    pair2-eta g = eq-htpy _ _ λ { false → refl ; true → refl }
+
+    -- two functions out of 𝟚 are equal when they agree at false and at true (for bwd-fwd-aux)
+    eq-fun𝟚 : {C : Set ℓ₂} → (g h : 𝟚 → C) → g false ≡ h false → g true ≡ h true → g ≡ h
+    eq-fun𝟚 g h pf pt = eq-htpy _ _ λ { false → pf ; true → pt }
+
+    -- fwd ∘ bwd ∼ id: case on the element of the target
+    fwd-bwd : (y : (𝟚 → A) ⊎ ((𝟚 × (A × B)) ⊎ (𝟚 → B))) → fwd (bwd y) ≡ y
+    fwd-bwd (inl f) = ap inl (pair2-eta f)
+    fwd-bwd (inr (inl (true , (a , b)))) = refl
+    fwd-bwd (inr (inl (false , (a , b)))) = refl
+    fwd-bwd (inr (inr g)) = ap (inr ∘ inr) (pair2-eta g)
+
+    -- general u, v with f false ≡ u and f true ≡ v, so that u and v can be matched on
+    bwd-fwd-aux : (f : 𝟚 → A ⊎ B) (u v : A ⊎ B) → f false ≡ u → f true ≡ v → bwd (fwd-aux u v) ≡ f
+    bwd-fwd-aux f (inl a) (inl x) p q = eq-fun𝟚 (bwd (fwd-aux (inl a) (inl x))) f (inv p) (inv q)
+    bwd-fwd-aux f (inl a) (inr y) p q = eq-fun𝟚 (bwd (fwd-aux (inl a) (inr y))) f (inv p) (inv q)
+    bwd-fwd-aux f (inr b) (inl x) p q = eq-fun𝟚 (bwd (fwd-aux (inr b) (inl x))) f (inv p) (inv q)
+    bwd-fwd-aux f (inr b) (inr y) p q = eq-fun𝟚 (bwd (fwd-aux (inr b) (inr y))) f (inv p) (inv q)
+
+    -- bwd ∘ fwd ∼ id
+    bwd-fwd : (f : 𝟚 → A ⊎ B) → bwd (fwd f) ≡ f
+    bwd-fwd f = bwd-fwd-aux f (f false) (f true) refl refl
+
+-- the exercise: X is a 2-element type, i.e. comes with a counting Fin 2ℕ ≃ X (Definition 16.1.1);
+-- recode →-⊎-equiv𝟚 along 𝟚 ≃ Fin 2ℕ ≃ X
+→-⊎-equiv-2 : (A : Set ℓ) → (B : Set ℓ₁) → {X : Set ℓ₂} → Fin 2ℕ ≃ X → (X → A ⊎ B) ≃ ((X → A) ⊎ ((X × (A × B)) ⊎ (X → B)))
+→-⊎-equiv-2 A B {X} e = concat-≃ (precomp-equiv e' (A ⊎ B)) (concat-≃ (→-⊎-equiv𝟚 A B) (inv-≃ rhs))
+  where
+    -- the transfer: X ≃ 𝟚, then the four types that mention X are recoded one by one
+    e' : 𝟚 ≃ X
+    e' = concat-≃ 𝟚-≃-Fin2 e
+
+    rhs : ((X → A) ⊎ ((X × (A × B)) ⊎ (X → B))) ≃ ((𝟚 → A) ⊎ ((𝟚 × (A × B)) ⊎ (𝟚 → B)))
+    rhs = concat-≃ (⊎-equiv-left (precomp-equiv e' A)) (⊎-equiv-right (concat-≃ (⊎-equiv-left (×-equiv-left (inv-≃ e'))) (⊎-equiv-right (precomp-equiv e' B))))
+
+-- a corollary, not the exercise itself: for X merely equivalent to Fin 2ℕ (X : BS 2) there merely is such an equivalence
+→-⊎-equiv-2-mere : (A : Set ℓ) → (B : Set ℓ₁) → {X : Set ℓ₂} → ∥ Fin 2ℕ ≃ X ∥ → ∥ (X → A ⊎ B) ≃ ((X → A) ⊎ ((X × (A × B)) ⊎ (X → B))) ∥
+→-⊎-equiv-2-mere A B = map-prop-trunc (→-⊎-equiv-2 A B)
